@@ -3,6 +3,8 @@ import { formatStripeAmount, stripeChargeDigits } from './currency'
 
 const positive = z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const quantity = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const pythonWalletEnabled = process.env.NEXT_PUBLIC_PYTHON_WALLET === 'true'
+export const purchaseIdSchema = z.union([z.uuid(), z.string().regex(/^[a-f0-9]{64}$/)])
 export const creditTaskSchema = z.object({
   sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   checkpointId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
@@ -13,29 +15,30 @@ export const creditOfferSchema = z.object({
   credits: positive, amountMinor: positive, currency: z.string().regex(/^[a-z]{3}$/),
   expirySeconds: z.null(),
   expiryCalendarMonths: z.never().optional(),
-  pacingPolicy: z.enum(['respect', 'bypass_paid']),
+  pacingPolicy: z.enum(['respect', 'bypass_paid']).optional(),
   customAmountMinor: positive.optional(),
 })
 const customCreditPricingSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), version: creditOfferSchema.shape.version,
   currency: creditOfferSchema.shape.currency, minAmountMinor: positive, maxAmountMinor: positive,
-  stepAmountMinor: positive, creditsPerStep: positive, pacingPolicy: creditOfferSchema.shape.pacingPolicy,
+  stepAmountMinor: positive, creditsPerStep: positive, pacingPolicy: creditOfferSchema.shape.pacingPolicy.unwrap(),
 }).refine(value => value.minAmountMinor <= value.maxAmountMinor && value.minAmountMinor % value.stepAmountMinor === 0 &&
   value.maxAmountMinor % value.stepAmountMinor === 0 &&
   BigInt(value.maxAmountMinor / value.stepAmountMinor) * BigInt(value.creditsPerStep) <= BigInt(Number.MAX_SAFE_INTEGER), 'Invalid custom top-up configuration.')
 export const billingCreditsSchema = z.object({
-  portalAvailable: z.boolean(), pendingPurchaseId: z.string().regex(/^[a-f0-9]{64}$/).nullable(), purchasing: z.object({ enabled: z.boolean(), reason: z.string().nullable() }),
+  portalAvailable: z.boolean().optional(), pendingPurchaseId: purchaseIdSchema.nullable(), purchasing: z.object({ enabled: z.boolean(), reason: z.string().nullable() }),
   wallet: z.object({ availableCredits: quantity, reservedCredits: quantity, bypassAvailableCredits: quantity }).nullable(), offers: z.array(creditOfferSchema),
   customTopUp: customCreditPricingSchema.optional(),
 })
 export const creditCheckoutSchema = z.object({
-  purchaseId: z.string().regex(/^[a-f0-9]{64}$/),
+  purchaseId: purchaseIdSchema,
   url: z.url().refine(value => { const u = new URL(value); return u.protocol === 'https:' && u.hostname === 'checkout.stripe.com' && !u.username && !u.password && !u.port }, 'Invalid Stripe checkout URL').nullable(),
-  expiresAt: positive,
+  expiresAt: positive.nullable(),
 })
 export const creditPurchaseSchema = z.object({
-  purchaseId: z.string().regex(/^[a-f0-9]{64}$/), status: z.enum(['pending', 'paid', 'expired', 'refunded', 'disputed']),
-  credits: quantity, revokedCredits: quantity, expiresAt: positive,
+  purchaseId: purchaseIdSchema, status: z.enum(['pending', 'paid', 'expired', 'refunded', 'disputed']),
+  credits: quantity, revokedCredits: quantity, expiresAt: positive.nullable(),
+  message: z.string().optional(), checkoutUrl: creditCheckoutSchema.shape.url.optional(),
   continuation: z.object({ sessionId: creditTaskSchema.shape.sessionId,
     status: z.enum(['queued', 'active', 'finished', 'blocked']) }).optional(),
 })
@@ -77,6 +80,7 @@ export function creditPrice(offer: CreditOffer) {
 }
 
 export function creditPurchaseMessage(purchase: CreditPurchase) {
+  if (purchase.message) return purchase.message
   switch (purchase.status) {
     case 'paid': return `Payment confirmed for ${purchase.credits.toLocaleString('en-GB')} credits.`
     case 'pending': return 'Payment is not confirmed yet. Refresh to check again before starting another purchase.'

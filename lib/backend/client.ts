@@ -6,7 +6,7 @@ export { computerSessionModes as sessionModes } from './session-modes'
 import { catalogueSchema, connectionDetailSchema, connectionListSchema, connectionStartSchema, disconnectSchema, projectSourceResponseSchema, projectSourceSchema, repositoryListSchema, pluginToolsSchema, pluginCreatedSchema, type PluginTool, type ConnectorKey } from './connections'
 import { attachmentRefSchema, attachmentRefsSchema, isAttachmentMediaType, storedAttachmentSchema, type AttachmentRef } from './attachments'
 import { deliverySchema } from './delivery'
-import { billingCreditsSchema, creditCheckoutSchema, creditOfferSchema, creditPurchaseSchema, creditTaskSchema, type CreditTask } from '../billing/credits'
+import { pythonWalletEnabled, billingCreditsSchema, creditCheckoutSchema, creditOfferSchema, creditPurchaseSchema, creditTaskSchema, type CreditTask } from '../billing/credits'
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 const timestamp = z.string().datetime({ offset: true })
@@ -180,6 +180,16 @@ const streamId = z.string().regex(/^\d{1,20}-\d{1,20}$/)
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional() }), requestId: z.string().optional() })
 
 /** Uncertain mutations are never retried; only a rejected expired token is refreshed once. */
+const walletAmount = z.string().regex(/^\d+(?:\.\d{1,6})?$/).transform(Number).pipe(z.number().nonnegative().max(Number.MAX_SAFE_INTEGER))
+const pythonBalance = z.object({
+  available: walletAmount, reserved: walletAmount, spending_paused: z.boolean(), pending_order: z.uuid().nullable(),
+  offers: z.array(z.object({sku: z.string(), version: z.int().positive(), minor: z.int().positive(), credits: walletAmount, currency: z.string().regex(/^[a-z]{3}$/)})),
+})
+const pythonOrder = z.object({
+  id: z.uuid(), status: z.enum(['queued','unknown','open','pending','review','fulfilled','closed']),
+  message: z.string(), checkout_url: creditCheckoutSchema.shape.url, credits: walletAmount,
+})
+
 export class BackendClient {
   private readonly origin: string
   private readonly token: (forceRefresh?: boolean) => Promise<string>
@@ -243,6 +253,37 @@ export class BackendClient {
     return result.data
   }
 
+  workspaceChats(after?: string, signal?: AbortSignal) {
+    const query = after ? '?after=' + z.string().uuid().parse(after) : ''
+    return this.json(z.object({ chats: z.array(z.object({ id: z.string().uuid(), title: z.string() })), after: z.string().uuid().nullable() }), '/api/v1/workspace/chats' + query, { signal })
+  }
+  workspaceProjects(after?: string) {
+    const query = after ? '?after=' + z.string().uuid().parse(after) : ''
+    return this.json(z.object({ projects: z.array(z.object({ id: z.string().uuid(), name: z.string() })), after: z.string().uuid().nullable() }), '/api/v1/workspace/projects' + query)
+  }
+  createWorkspaceProject(name: string, key: string) {
+    return this.json(z.object({ id: z.string().uuid(), name: z.string() }), '/api/v1/workspace/projects', { method: 'POST', body: { name }, key })
+  }
+  attachWorkspaceProject(chat: string, project: string, key: string) {
+    return this.json(z.object({ project_id: z.string().uuid() }), '/api/v1/workspace/chats/' + z.string().uuid().parse(chat) + '/project',
+      { method: 'PUT', body: { project_id: project }, key })
+  }
+  createWorkspaceChat(key: string) {
+    return this.json(z.object({ chat_id: z.string().uuid() }), '/api/v1/workspace/chats', { method: 'POST', key })
+  }
+  sendWorkspaceMessage(chat: string, text: string, key: string) {
+    return this.json(z.object({ run_id: z.string().uuid(), seq: z.number().int().positive() }),
+      '/api/v1/workspace/chats/' + z.string().uuid().parse(chat) + '/messages', { method: 'POST', body: { text }, key })
+  }
+  workspaceHistory(chat: string, after: number, signal?: AbortSignal) {
+    return this.json(z.object({ messages: z.array(z.object({ seq: z.number().int().positive(), role: z.enum(['user','assistant']), text: z.string() })),
+      active_run: z.string().uuid().nullable(), project_id: z.string().uuid().nullable(), last_status: z.string().nullable(), after: z.number().int().nullable() }),
+      '/api/v1/workspace/chats/' + z.string().uuid().parse(chat) + '/messages?after=' + z.number().int().nonnegative().parse(after), { signal })
+  }
+  stopWorkspaceRun(run: string, key: string) {
+    return this.json(z.object({ status: z.string() }), '/api/v1/workspace/runs/' + z.string().uuid().parse(run) + '/stop', { method: 'POST', key })
+  }
+
   me(signal?: AbortSignal) { return this.json(accountSchema, '/me', { signal }) }
   voice(signal?: AbortSignal) {
     return this.json(z.object({ available: z.boolean(), privacyNotice: z.string(), privacyVersion: z.string().nullable(), maxCallSeconds: z.number().int().positive().nullable() }), '/voice', { signal })
@@ -272,12 +313,32 @@ export class BackendClient {
   sessionUsage(sessionId: string, signal?: AbortSignal) { return this.json(sessionUsageSchema, `/sessions/${id.parse(sessionId)}/usage`, { signal }) }
   plans(signal?: AbortSignal) { return this.json(z.object({ plans: z.array(planSchema) }), '/plans', { signal, public: true }) }
   billingSubscription(signal?: AbortSignal) { return this.json(billingSubscriptionSchema, '/billing/subscription', { signal }) }
-  billingCredits(signal?: AbortSignal) { return this.json(billingCreditsSchema, '/billing/credits', { signal }) }
+  async billingCredits(signal?: AbortSignal) {
+    if (!pythonWalletEnabled) return this.json(billingCreditsSchema, '/billing/credits', { signal })
+    const wallet = await this.json(pythonBalance, '/api/v1/wallet/balance', { signal })
+    return {
+      portalAvailable: undefined, pendingPurchaseId: wallet.pending_order,
+      purchasing: { enabled: !wallet.spending_paused && wallet.offers.length > 0, reason: wallet.spending_paused ? 'Wallet purchases are paused.' : null },
+      wallet: { availableCredits: wallet.available, reservedCredits: wallet.reserved, bypassAvailableCredits: 0 },
+      offers: wallet.offers.map(o => ({ id: o.sku, version: String(o.version), credits: o.credits,
+        amountMinor: o.minor, currency: o.currency, expirySeconds: null })),
+    }
+  }
   creditCheckout(input: { offerId: string; offerVersion: string; customAmountMinor?: number; continuation?: CreditTask }, key: string) {
+    if (pythonWalletEnabled) {
+      if (input.customAmountMinor !== undefined || input.continuation) throw new Error('This wallet accepts fixed credit packs only.')
+      const version = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(2147483647)).parse(input.offerVersion)
+      return this.json(pythonOrder, '/api/v1/wallet/top-ups', {method: 'POST', key: z.uuid().parse(key),
+        body: {sku: input.offerId, version}}).then(order => ({purchaseId: order.id, url: order.checkout_url, expiresAt: null}))
+    }
     const body = z.object({ offerId: creditOfferSchema.shape.id, offerVersion: creditOfferSchema.shape.version, customAmountMinor:creditOfferSchema.shape.customAmountMinor, continuation: creditTaskSchema.optional() }).strict().parse(input)
     return this.json(creditCheckoutSchema, '/billing/credits/checkout', { method: 'POST', body, key })
   }
   creditPurchase(purchaseId: string, signal?: AbortSignal) {
+    if (pythonWalletEnabled) return this.json(pythonOrder, '/api/v1/wallet/top-ups/' + z.uuid().parse(purchaseId), {signal}).then(order => ({
+      purchaseId: order.id, status: order.status === 'fulfilled' ? 'paid' as const : order.status === 'closed' ? 'expired' as const : 'pending' as const,
+      credits: order.credits, revokedCredits: 0, expiresAt: null, message: order.message, checkoutUrl: order.checkout_url,
+    }))
     return this.json(creditPurchaseSchema, `/billing/credits/purchases/${encodeURIComponent(creditPurchaseSchema.shape.purchaseId.parse(purchaseId))}`, { signal })
   }
   billingPortal() { return this.json(z.object({ url: z.url().startsWith('https://') }), '/billing/portal', { method: 'POST' }) }
