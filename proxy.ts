@@ -8,5 +8,5 @@ export function proxy(request: NextRequest) {
 
 // Everything except Next internals and files with an extension (assets, robots.txt, sitemap.xml).
 export const config = {
-  matcher: ["/((?!_next/|.*\.[a-zA-Z0-9]+$).*)"],
+  matcher: ["/((?!_next/|.*[.][a-zA-Z0-9]+$).*)"],
 }
