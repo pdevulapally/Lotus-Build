@@ -1,7 +1,6 @@
 const publicRouteRoots = [
   "/help",
   "/login",
-  "/maintenance",
   "/pricing",
   "/privacy",
   "/signup",
