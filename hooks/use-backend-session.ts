@@ -351,8 +351,8 @@ export function useBackendSession(id: string, user: User | null, authLoading: bo
       setProject(parent); setMessages(history); setQueued(waiting)
       setLoading(false); setError(null)
       const loadedFingerprint = fingerprint(next)
-      if (stateFingerprint !== undefined && stateFingerprint !== loadedFingerprint) scheduleRefresh()
-      else stateFingerprint = loadedFingerprint
+      if (stateAtStart === stateVersion) stateFingerprint = loadedFingerprint
+      else if (stateFingerprint !== undefined && stateFingerprint !== loadedFingerprint) scheduleRefresh()
       void client.files(parent.id, signal).then((tree) => {
         if (!signal.aborted && version === loadVersion) { setFileCount(tree.truncated ? null : tree.files.length); setFileError(tree.truncated ? 'File listing is limited by the server. Open Code to inspect the saved files.' : null) }
       }).catch((reason) => { if (!signal.aborted && version === loadVersion) { setFileCount(null); setFileError(reason instanceof Error ? reason.message : 'Could not load saved files.') } })
