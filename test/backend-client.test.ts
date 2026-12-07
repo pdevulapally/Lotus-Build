@@ -102,7 +102,7 @@ test('model defaults follow the account catalog without replacing explicit or pe
 })
 
 const createdAt = '2026-10-17T12:00:00.000Z'
-const project = { id: 'p1', name: 'App', platform: 'web', status: 'draft', publicPreviewEnabled: false, createdAt }
+const project = { id: 'p1', name: 'App', status: 'draft', publicPreviewEnabled: false, createdAt }
 const session = { id: 's1', projectId: 'p1', status: 'QUEUED', model: 'configured-model', effort: 'standard', mode: 'build', messageCount: 1, createdAt }
 const key = 'client-operation-123'
 

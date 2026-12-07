@@ -1,4 +1,3 @@
-import type { ProjectPlatform } from "@/lib/projects/platform"
 import type {
   ComputerAgentRuntimeCheckpoint,
   ComputerConversationTurn,
@@ -30,7 +29,6 @@ export type ComputerSessionResponse = {
   agentRuntime?: ComputerAgentRuntimeCheckpoint
   previewUrl?: string | null
   projectId?: string
-  platform?: ProjectPlatform
   /** The server's number for the current run; actions aimed at a run (Stop, Start desktop) name it. */
   execution?: number
   /** True while the current run is a desktop the user opened themselves, with no agent working. */

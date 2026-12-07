@@ -17,7 +17,7 @@ const deferred = <T,>() => {
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 const session: BackendSession = { id: 's', projectId: 'p', model: 'configured', effort: 'standard', mode: 'build', status: 'RUNNING', messageCount: 1, createdAt: '2026-11-06T10:00:00.000Z' }
-const project = { id: 'p', name: 'App', platform: 'web' as const, publicPreviewEnabled: false, status: 'draft' as const, createdAt: session.createdAt }
+const project = { id: 'p', name: 'App', publicPreviewEnabled: false, status: 'draft' as const, createdAt: session.createdAt }
 
 test('SSE delivers ordered, deduplicated events before initial hydration resolves and resumes its cursor', async () => {
   const abort = new AbortController(); const hydration = deferred<void>(); const seen: string[] = []; let opens = 0; let loads = 0

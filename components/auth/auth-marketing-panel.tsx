@@ -14,7 +14,7 @@ export function AuthMarketingPanel() {
         Your next build<br />starts here.
       </h2>
       <p className="mt-6 max-w-md text-[16px] font-medium leading-relaxed text-muted-foreground">
-        Describe a website, app or tool. LotusBuild plans it with you, builds it while you watch and keeps everything it makes.
+        Start with an existing repository or a new software project. Ask LotusBuild to investigate a bug, implement a change or run your tests.
       </p>
       <ul className="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-border pt-8">
         {points.map(({ icon: Icon, title, description }) => (

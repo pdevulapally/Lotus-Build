@@ -27,8 +27,8 @@ export function SupabaseSetupModal({ open, loading, hasOAuthConnection, error, o
           <DialogTitle className="text-center text-xl font-semibold tracking-[-0.03em]">Connect Your Database</DialogTitle>
           <DialogDescription className="text-center">
             {hasOAuthConnection
-              ? "Your website needs a Supabase backend. Choose an existing project or create a new one next."
-              : "Your website needs a Supabase backend. Connect Supabase first, then we will help you choose or create the project."}
+              ? "Your project needs a Supabase backend. Choose an existing project or create a new one next."
+              : "Your project needs a Supabase backend. Connect Supabase first, then we will help you choose or create the project."}
           </DialogDescription>
         </DialogHeader>
         {error ? <p className="rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{error}</p> : null}
@@ -38,7 +38,7 @@ export function SupabaseSetupModal({ open, loading, hasOAuthConnection, error, o
             <ol className="mt-3 space-y-2 text-sm leading-6 text-foreground">
               <li>1. Connect your Supabase account.</li>
               <li>2. Pick an existing project or create a new one.</li>
-              <li>3. We continue the backend setup for this website.</li>
+              <li>3. We continue the backend setup for this project.</li>
             </ol>
           </div>
 

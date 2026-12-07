@@ -132,7 +132,6 @@ import {
 
 
 
-import { normalizePlatform } from "@/lib/projects/platform"
 
 
 
@@ -294,7 +293,7 @@ export default function ComputerPage() {
     : userDesktop ? 'idle' : raw?.status === 'QUEUED' ? 'queued' : raw?.status === 'RUNNING' ? 'running' : 'idle'
   const session: ComputerSessionResponse | null = raw && backend.project ? { id: raw.id, projectId: raw.projectId,
     status: effectiveStatus, sessionMode: raw.mode, timeline: backend.events, execution: raw.execution, userDesktop,
-    prompt: backend.messages[0]?.content, previewUrl: backend.preview, platform: backend.project.platform } : null
+    prompt: backend.messages[0]?.content, previewUrl: backend.preview } : null
   const projectIntegration: ComputerProjectIntegration | null = backend.project ? { name: backend.project.name } : null
   const projectFileCount = backend.fileCount
   const hasProjectFiles = projectFileCount !== null && projectFileCount > 0
@@ -457,7 +456,6 @@ export default function ComputerPage() {
   if (loading) return <LoadingShell theme={computerTheme} />
   if (error || !session || !backend.project || !raw) return <ErrorState theme={computerTheme} message={error ?? "Session or project state is unavailable."} />
 
-  const sessionPlatform = normalizePlatform(session.platform)
   const hasBrowser    = Boolean(browserInspection)
   const hasResearch   = session.timeline.some((e) => (e.kind === "research" || e.kind === "browser") && e.description?.trim())
   const deploymentLinks = getProjectDeploymentLinks(projectIntegration)

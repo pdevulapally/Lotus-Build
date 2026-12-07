@@ -1,7 +1,5 @@
 import type { AgentRuntimePhase, AgentRuntimeSnapshot, AgentSetupRequirement } from "@/lib/agent-runtime"
-import type { ProjectPlatform } from "@/lib/projects/platform"
 
-export type { ProjectPlatform }
 
 export interface GeneratedFile {
   path: string
@@ -53,11 +51,6 @@ export interface ProjectGenerationMeta {
   blockedReason?: string
 }
 
-export interface WebsiteSettings {
-  siteName?: string
-  envVars?: Array<{ key: string; value: string }>
-}
-
 export interface Project {
   id: string
   name?: string
@@ -68,8 +61,6 @@ export interface Project {
   files?: GeneratedFile[]
   sandboxUrl?: string
   sandboxId?: string
-  mobileSandboxId?: string
-  mobilePreviewEnsuredAt?: Date
   createdAt: Date
   messages?: Message[]
   error?: string
@@ -90,11 +81,9 @@ export interface Project {
   vercelSiteUrl?: string
   vercelDeployUrl?: string
   vercelDeploymentId?: string
-  websiteSettings?: WebsiteSettings
   blueprint?: ProjectBlueprint
   planningStatus?: PlanningStatus
   creationMode?: ProjectCreationMode
-  platform?: ProjectPlatform
   currentVersionId?: string
   versionCount?: number
 }

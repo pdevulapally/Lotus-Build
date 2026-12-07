@@ -19,7 +19,7 @@ type TokenLimitDialogProps = {
 export function TokenLimitDialog({
   open,
   onOpenChange,
-  description = "This workspace has no credits left in the current cycle. Upgrade to continue generating website updates.",
+  description = "This workspace has no credits left in the current cycle. Upgrade to continue working on your project.",
 }: TokenLimitDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

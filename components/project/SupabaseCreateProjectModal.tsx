@@ -61,7 +61,7 @@ export function SupabaseCreateProjectModal({ open, loading, error, regions = [],
           </div>
           <DialogTitle className="text-center text-xl font-semibold tracking-[-0.03em]">Create Supabase Project</DialogTitle>
           <DialogDescription className="text-center">
-            Create a Supabase project here, then we will link it and continue setup for this website automatically.
+            Create a Supabase project here, then we will link it and continue setup for this project automatically.
           </DialogDescription>
         </DialogHeader>
 
@@ -79,7 +79,7 @@ export function SupabaseCreateProjectModal({ open, loading, error, regions = [],
             <Input
               id="project-name"
               type="text"
-              placeholder="My Website Backend"
+              placeholder="My Project Backend"
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
               disabled={isCreating}
@@ -91,7 +91,7 @@ export function SupabaseCreateProjectModal({ open, loading, error, regions = [],
             <p className="text-xs font-semibold text-muted-foreground">What happens next</p>
             <ol className="mt-3 space-y-2 text-sm leading-6 text-foreground">
               <li>1. We create the Supabase project in your account.</li>
-              <li>2. We link it to this website.</li>
+              <li>2. We link it to this project.</li>
               <li>3. If the app needs backend setup, we continue automatically.</li>
             </ol>
           </div>

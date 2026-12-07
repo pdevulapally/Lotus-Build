@@ -20,7 +20,7 @@ test('a ceiling is only shown when the limit exceeds the included amount', () =>
 test('an allowance the server states as unlimited reads as Unlimited, never inferred from a zero', () => {
   assert.deepEqual(describeAllowance({ key: 'builds.started', label: 'Builds', unit: 'count', included: 'unlimited', limit: 'unlimited' }), { included: 'Unlimited' })
   assert.deepEqual(describeAllowance({ key: 'builds.started', label: 'Builds', unit: 'count', included: 10, limit: 'unlimited' }), { included: 'Unlimited' })
-  assert.deepEqual(describeAllowance({ key: 'sandbox.concurrent.mobile', label: 'Mobile sandboxes', unit: 'count', included: 0, limit: 0 }), { included: '0' })
+  assert.deepEqual(describeAllowance({ key: 'sandbox.concurrent', label: 'Concurrent workspaces', unit: 'count', included: 0, limit: 0 }), { included: '0' })
 })
 
 test('counts carry no unit word; other units keep theirs', () => {

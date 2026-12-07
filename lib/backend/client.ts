@@ -23,7 +23,7 @@ export type BackendFile = z.infer<typeof fileSchema>
 export type BackendHistory = z.infer<typeof historySchema>
 export type BackendChanges = z.infer<typeof changesSchema>
 export const projectSchema = z.object({
-  id, name: z.string(), description: z.string().optional(), platform: z.enum(['web', 'mobile']),
+  id, name: z.string(), description: z.string().optional(),
   status: z.enum(['draft', 'deleting']), publicPreviewEnabled: z.boolean(), createdAt: timestamp,
   source: projectSourceSchema.optional(),
 })

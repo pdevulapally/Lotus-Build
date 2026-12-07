@@ -11,8 +11,8 @@ export type Brief = { label: string; mode: StartMode; prompt: string }
 export type HeroCategory = Brief & { key: string; icon: LandingIcon }
 
 export const heroCategories = [
-  { key: 'websites', label: 'Websites', icon: WebsiteIcon, mode: 'build', prompt: 'Help me build a website for my business. Ask about the business, its customers, and the pages it needs before proposing an approach.' },
-  { key: 'apps', label: 'Apps', icon: AppIcon, mode: 'build', prompt: 'Help me create an app for my team. Ask about our workflow, who will use it, and what it needs to do first.' },
+  { key: 'debug', label: 'Fix a bug', icon: WebsiteIcon, mode: 'build', prompt: 'Help me investigate a bug in my repository. Ask for the symptoms and inspect the relevant code.' },
+  { key: 'feature', label: 'Add a feature', icon: AppIcon, mode: 'build', prompt: 'Help me implement a feature. Inspect the project conventions and verify the change with its own tools.' },
   { key: 'tools', label: 'Internal tools', icon: WorkflowIcon, mode: 'build', prompt: 'Help me build an internal tool for my team. Ask about the process it should replace and who will use it first.' },
   { key: 'plans', label: 'Just planning', icon: PlanIcon, mode: 'plan', prompt: 'Help me plan a software project. Ask about the problem, the users, and the requirements before proposing an approach.' },
 ] as const satisfies readonly HeroCategory[]
@@ -23,12 +23,12 @@ export type ShowcaseKind = 'bookings' | 'calendar' | 'invoice' | 'board' | 'stat
 export type ShowcaseTile = { kind: ShowcaseKind; category: HeroCategoryKey; title: string; caption: string; tone: 'light' | 'dark' | 'soft'; mode: StartMode; prompt: string }
 
 export const showcaseTiles = [
-  { kind: 'stat', category: 'apps', title: 'Bookings this week', caption: 'Salon dashboard', tone: 'dark', mode: 'build', prompt: 'Build a dashboard for my salon showing bookings, revenue and busiest days. Ask what I track today first.' },
-  { kind: 'calendar', category: 'websites', title: 'Pick a time', caption: 'Booking website', tone: 'light', mode: 'build', prompt: 'Build a booking website for my salon with services, prices and an appointment calendar. Ask what you need to know first.' },
+  { kind: 'stat', category: 'feature', title: 'Bookings this week', caption: 'Salon dashboard', tone: 'dark', mode: 'build', prompt: 'Build a dashboard for my salon showing bookings, revenue and busiest days. Ask what I track today first.' },
+  { kind: 'calendar', category: 'debug', title: 'Pick a time', caption: 'Booking website', tone: 'light', mode: 'build', prompt: 'Investigate why a booked time still appears available in my appointment calendar. Check the scheduling code and add a regression test.' },
   { kind: 'board', category: 'tools', title: 'Approvals', caption: 'Internal tool', tone: 'soft', mode: 'build', prompt: 'Build an internal tool where managers approve expense and leave requests. Ask about our approval rules first.' },
   { kind: 'invoice', category: 'plans', title: 'Invoice #1042', caption: 'Client portal', tone: 'light', mode: 'plan', prompt: 'Help me plan a client portal where customers can see project progress, files and invoices. Ask about my clients first.' },
-  { kind: 'bookings', category: 'apps', title: 'Stock levels', caption: 'Inventory tracker', tone: 'dark', mode: 'build', prompt: 'Build an inventory tracker for a small shop: stock levels, low-stock alerts and a simple history. Ask what I sell first.' },
-  { kind: 'storefront', category: 'websites', title: 'Fresh bread, daily', caption: 'Business website', tone: 'soft', mode: 'build', prompt: 'Help me build a website for my bakery. Ask about the shop, its customers, and the pages it needs before proposing an approach.' },
+  { kind: 'bookings', category: 'feature', title: 'Stock levels', caption: 'Inventory tracker', tone: 'dark', mode: 'build', prompt: 'Build an inventory tracker for a small shop: stock levels, low-stock alerts and a simple history. Ask what I sell first.' },
+  { kind: 'storefront', category: 'debug', title: 'Fresh bread, daily', caption: 'Business website', tone: 'soft', mode: 'build', prompt: 'Investigate why the storefront shows yesterday?s stock after an inventory update. Trace the update and verify the fix.' },
 ] as const satisfies readonly ShowcaseTile[]
 
 export type DemoSceneKey = 'plan' | 'build' | 'preview'

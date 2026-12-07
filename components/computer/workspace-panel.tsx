@@ -8,7 +8,6 @@ import { duration, ease, spring } from "@/lib/motion"
 import { BookOpen, Check, ChevronDown, Copy, ExternalLink, Globe2, Laptop, Monitor, ShieldAlert, Wrench } from "lucide-react"
 import Editor, { DiffEditor, type Monaco } from "@monaco-editor/react"
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer"
-import { normalizePlatform } from "@/lib/projects/platform"
 import { buildFileTree, getLanguageFromPath } from "@/lib/projects/utils"
 import type { FileNode } from "@/lib/projects/types"
 import type { ComputerSessionProgress } from "@/components/computer/session-progress-model"
@@ -719,7 +718,6 @@ export function WorkspaceContent({
   currentDelivery?: Delivery
   onManageRepository?: () => void
 }) {
-  const sessionPlatform = normalizePlatform(session.platform)
   const workspaceProgress = progress ?? {
     state: status === "error" ? "error" : status === "complete" ? "complete" : "idle",
     label: status === "complete" ? "Preview ready" : "Ready to build",

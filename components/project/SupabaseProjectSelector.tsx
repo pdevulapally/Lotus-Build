@@ -67,7 +67,7 @@ export function SupabaseProjectSelector({
               <p className="text-xs font-semibold text-muted-foreground">Simple steps</p>
               <ol className="space-y-2 text-sm leading-6 text-foreground">
                 <li>1. Create a Supabase project here and we will keep the flow moving.</li>
-                <li>2. We automatically link it to this website.</li>
+                <li>2. We automatically link it to this project.</li>
                 <li>3. If the app needs backend setup, we continue automatically.</li>
               </ol>
             </div>
