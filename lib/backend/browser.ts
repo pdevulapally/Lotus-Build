@@ -19,3 +19,13 @@ export function currentBackend(): BackendClient {
     return token
   } })
 }
+
+let computer: { identity: typeof auth.currentUser; client: BackendClient } | undefined
+
+/** The computer feed and its commands share a connection for this signed-in account. */
+export function computerBackend(sessionId?: string): BackendClient {
+  const identity = auth.currentUser
+  if (!computer || computer.identity !== identity) computer = { identity, client: currentBackend() }
+  if (sessionId) return computer.client.requireLiveSession(sessionId)
+  return computer.client
+}

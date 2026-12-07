@@ -50,6 +50,7 @@ export async function followSessionEvents(client: BackendClient, sessionId: stri
 }, wait = pause, now: () => number = Date.now) {
   const { signal } = options
   let cursor: string | undefined
+  let refreshAttempted = false
   let failures = 0
   let reconciliation: Promise<void> | undefined
   while (!signal.aborted) {
@@ -65,7 +66,7 @@ export async function followSessionEvents(client: BackendClient, sessionId: stri
           }).finally(() => { reconciliation = undefined })
       }
       if (signal.aborted) return
-      await client.events(sessionId, { signal, after: cursor, onOpen: options.onConnected, onEvent: async (event) => {
+      await client.events(sessionId, { signal, after: cursor, onOpen: () => { refreshAttempted = false; options.onConnected?.() }, onEvent: async (event) => {
         if (signal.aborted) return
         if (event.type === 'session.state') { await options.onState?.(event.data); return }
         if (event.type === 'stream.reset') { await options.onReset?.(); cursor = undefined; return }
@@ -89,6 +90,11 @@ export async function followSessionEvents(client: BackendClient, sessionId: stri
       }
     } catch (reason) {
       if (signal.aborted) return
+      if (!refreshAttempted && reason instanceof BackendError && reason.code === 'auth/token-expired') {
+        refreshAttempted = true
+        try { await options.refreshToken() } catch { options.onError(STREAM_MESSAGES.unauthorized); return }
+        continue
+      }
       if (reason instanceof BackendError && [401, 403, 404].includes(reason.status)) {
         options.onError(reason.message)
         return

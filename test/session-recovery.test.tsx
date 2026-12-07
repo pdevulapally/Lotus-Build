@@ -81,7 +81,7 @@ test('only definitive input rejection reloads the current question, without resu
     let refreshes = 0; let sends = 0; let reads = 0
     const run = evaluate(declaration('handleRun'), {
       busyRef: { current: false }, raw: { id: 's1', pendingInput: { id: 'q1', kind: 'question' } }, user: { uid: 'alice' },
-      setIsStartingRun() {}, setRunError() {}, currentBackend() {}, pendingCommandStorage() {},
+      setIsStartingRun() {}, setRunError() {}, computerBackend() {}, pendingCommandStorage() {},
       sendMessage: async () => { sends++; throw failure }, backend: { refresh: async () => { refreshes++ } },
       isRejectedInputResponse, reportMessageError: assert.fail, readPending: () => { reads++ },
     }) as (answer: string) => Promise<void>

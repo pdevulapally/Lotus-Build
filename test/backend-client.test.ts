@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BackendClient, BackendError, backendOrigin, readEvents, type SessionEvent } from '../lib/backend/client'
+import { BackendClient, BackendError, backendOrigin } from '../lib/backend/client'
 import { createBuild, pendingBuild, type ProjectCreationRequest } from '../lib/backend/create-build'
 import { sendMessage } from '../lib/backend/send-message'
 import { authErrorMessage } from '../lib/auth/errors'
@@ -324,42 +324,52 @@ test('unexpected response data fails validation instead of manufacturing project
   await assert.rejects(client.project('p1'), { code: 'response/invalid' })
 })
 
-function bytes(text: string) {
-  const encoded = new TextEncoder().encode(text)
-  return new ReadableStream<Uint8Array>({ start(controller) {
-    // Every possible UTF-8 and line boundary is split.
-    for (const value of encoded) controller.enqueue(new Uint8Array([value]))
-    controller.close()
+test('computer socket authenticates off-URL, resumes by cursor, and acknowledges a command on the same connection', async t => {
+  const key = 'stable-command-key-01'
+  const controller = new AbortController()
+  class Socket {
+    onopen?: () => void
+    onmessage?: (event: { data: string }) => void
+    onclose?: (event: { code: number }) => void
+    closed = false
+    constructor(url: string) {
+      assert.equal(url, 'wss://api.example.test/sessions/s1/live')
+      queueMicrotask(() => this.onopen?.())
+    }
+    emit(value: object) { this.onmessage?.({ data: JSON.stringify(value) }) }
+    send(raw: string) {
+      const frame = JSON.parse(raw)
+      if (frame.type === 'open') {
+        assert.deepEqual(frame, { type: 'open', token: 'fixture', after: '1-0' })
+        queueMicrotask(() => {
+          this.emit({ type: 'ready' })
+          this.emit({ id: '2-0', type: 'agent.text', data: { delta: 'hello' } })
+        })
+      } else {
+        assert.deepEqual(frame, { type: 'message', key, body: { prompt: 'Continue', steer: true } })
+        queueMicrotask(() => this.emit({ type: 'reply', key, status: 200, body: { steered: true, sessionId: 's1' } }))
+      }
+    }
+    close() {
+      if (this.closed) return
+      this.closed = true
+      this.onclose?.({ code: 1000 })
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket')!
+  Object.defineProperty(globalThis, 'WebSocket', { configurable: true, value: Socket })
+  t.after(() => Object.defineProperty(globalThis, 'WebSocket', original))
+  const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'fixture', fetch: () => assert.fail('Unexpected HTTP command') })
+  let received = false
+  await client.events('s1', { after: '1-0', signal: controller.signal, onEvent: async event => {
+    assert.deepEqual(event, { id: '2-0', type: 'agent.text', data: { delta: 'hello' } })
+    const response = await client.requireLiveSession('s1').sendMessage('s1', { prompt: 'Continue', steer: true }, key)
+    assert.deepEqual(response, { steered: true, sessionId: 's1' })
+    received = true
+    controller.abort()
   } })
-}
-
-test('SSE handles split UTF-8, CRLF, multiline data and id-less closing controls', async () => {
-  const events: SessionEvent[] = []
-  await readEvents(bytes(': heartbeat\r\nid: 42-1\r\nevent: agent.text\r\ndata: {"delta":\r\ndata: "你好"}\r\n\r\nevent: stream.closing\ndata: {"reason":"token-expired"}\n\n'), (event) => { events.push(event) })
-  assert.deepEqual(events, [
-    { id: '42-1', type: 'agent.text', data: { delta: '你好' } },
-    { type: 'stream.closing', data: { reason: 'token-expired' } },
-  ])
-})
-
-test('SSE resumes with an authorization header and the last accepted Redis ID', async () => {
-  const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'fresh-token', fetch: async (input, init) => {
-    assert.equal(String(input), 'https://api.example.test/sessions/s1/events')
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fresh-token')
-    assert.equal(new Headers(init?.headers).get('last-event-id'), '42-1')
-    return new Response(bytes('id: 43-0\nevent: project.saved\ndata: {"committed":true}\n\n'), { headers: { 'content-type': 'text/event-stream' } })
-  } })
-  const events: SessionEvent[] = []
-  await client.events('s1', { signal: new AbortController().signal, after: '42-1', onEvent: (event) => { events.push(event) } })
-  assert.equal(events[0]!.id, '43-0')
-})
-
-test('truncated or oversized SSE fails without acknowledging an incomplete event', async () => {
-  const events: SessionEvent[] = []
-  await assert.rejects(readEvents(bytes('id: 1-0\nevent: agent.text\ndata: {"delta":"partial"}'), (event) => { events.push(event) }), { code: 'stream/truncated' })
-  assert.deepEqual(events, [])
-  const oversized = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode('data: '+ 'x'.repeat(1_048_577))); controller.close() } })
-  await assert.rejects(readEvents(oversized, () => {}), { code: 'stream/too-large' })
+  assert.equal(received, true)
+  assert.throws(() => client.requireLiveSession('s1'), { code: 'session/reconnecting' })
 })
 
 function storage() {

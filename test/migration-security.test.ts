@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BackendClient } from '../lib/backend/client'
+import { BackendClient, BackendError } from '../lib/backend/client'
 import { cancelSession, pendingCancelKey } from '../lib/backend/cancel-session'
 import { followSessionEvents } from '../lib/backend/session-events'
 import { parsePreviewMessage, previewUrl } from '../lib/preview'
@@ -8,9 +8,10 @@ import nextConfig from '../next.config.mjs'
 
 const session = { id: 's1', projectId: 'p1', status: 'FAILED', model: 'model', effort: 'standard', mode: 'build', messageCount: 1, createdAt: '2026-10-18T12:00:00.000Z' }
 const expired = () => Response.json({ error: { code: 'auth/token-expired', message: 'Token expired' } }, { status: 401 })
-const eventStream = (text: string) => new Response(text, { headers: { 'Content-Type': 'text/event-stream' } })
-const frame = (id: string, type = 'agent.text', data = { delta: id }) => `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`
-const close = (reason: string) => `event: stream.closing\ndata: ${JSON.stringify({ reason })}\n\n`
+const liveFixture = (events: BackendClient['events']) => Object.assign(new BackendClient({
+  origin: 'https://api.example.test', token: async () => 'token',
+}), { events })
+const update = (id: string) => ({ id, type: 'agent.text', data: { delta: id } })
 const noWait = async () => {}
 
 test('only an explicit expired-token rejection refreshes and retries the identical write once', async () => {
@@ -82,11 +83,12 @@ test('cancellation survives an uncertain response and reload without changing it
 test('live reconnects refresh expired credentials and resume only after the last applied event', async () => {
   const controller = new AbortController(); const cursors: (string | null)[] = []; const seen: string[] = []
   let refreshes = 0
-  const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'token', fetch: async (_input, init) => {
-    cursors.push(new Headers(init?.headers).get('Last-Event-ID'))
-    if (cursors.length === 1) return eventStream(frame('42-0') + close('token-expired'))
-    return eventStream(frame('42-0') + frame('42-1'))
-  } })
+  const client = liveFixture(async (_id, { after, onEvent }) => {
+    cursors.push(after ?? null)
+    await onEvent(update('42-0'))
+    if (cursors.length === 1) await onEvent({ type: 'stream.closing', data: { reason: 'token-expired' } })
+    else await onEvent(update('42-1'))
+  })
   await followSessionEvents(client, 's1', { signal: controller.signal, refreshToken: async () => { refreshes++ },
     onEvent: (event) => { seen.push(event.id); if (seen.length === 2) controller.abort() }, onError: () => {} }, noWait)
   assert.deepEqual(seen, ['42-0', '42-1']); assert.deepEqual(cursors, [null, '42-0']); assert.equal(refreshes, 1)
@@ -94,9 +96,9 @@ test('live reconnects refresh expired credentials and resume only after the last
 
 test('failed event application is replayed rather than acknowledged', async () => {
   const controller = new AbortController(); const cursors: (string | null)[] = []; let attempts = 0
-  const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'token', fetch: async (_input, init) => {
-    cursors.push(new Headers(init?.headers).get('Last-Event-ID')); return eventStream(frame('45-0'))
-  } })
+  const client = liveFixture(async (_id, { after, onEvent }) => {
+    cursors.push(after ?? null); await onEvent(update('45-0'))
+  })
   await followSessionEvents(client, 's1', { signal: controller.signal, refreshToken: async () => {},
     onEvent: () => { if (++attempts === 1) throw new Error('Apply failed'); controller.abort() }, onError: () => {} }, noWait)
   assert.deepEqual(cursors, [null, null]); assert.equal(attempts, 2)
@@ -104,18 +106,20 @@ test('failed event application is replayed rather than acknowledged', async () =
 
 test('repeated clean stream closures retry with bounded backoff and visible connection state', async () => {
   let calls = 0; const errors: string[] = []; const waits: number[] = []; const abort = new AbortController()
-  const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'token', fetch: async () => {
-    calls++; if (calls === 8) abort.abort(); return eventStream('')
-  } })
+  const client = liveFixture(async () => { if (++calls === 8) abort.abort() })
   await followSessionEvents(client, 's1', { signal: abort.signal, refreshToken: async () => {}, onEvent: () => {}, onError: (error) => errors.push(error) }, async (delay) => { waits.push(delay) })
   assert.equal(calls, 8); assert.match(errors.at(-1)!, /Still reconnecting/)
   assert.ok(waits.every((delay) => delay <= 30_000)); assert.equal(waits.at(-1), 30_000)
 })
 
 test('revoked stream access stops without retrying or refreshing credentials', async () => {
-  for (const response of [() => eventStream(close('authorization-failed')), () => Response.json({ error: { code: 'auth/token-revoked', message: 'Revoked' } }, { status: 401 })]) {
+  for (const rejected of [true, false]) {
     let calls = 0; let refreshes = 0
-    const client = new BackendClient({ origin: 'https://api.example.test', token: async () => 'token', fetch: async () => { calls++; return response() } })
+    const client = liveFixture(async (_id, { onEvent }) => {
+      calls++
+      if (rejected) throw new BackendError(401, 'auth/token-revoked', 'Revoked')
+      await onEvent({ type: 'stream.closing', data: { reason: 'authorization-failed' } })
+    })
     await followSessionEvents(client, 's1', { signal: new AbortController().signal, refreshToken: async () => { refreshes++ }, onEvent: () => {}, onError: () => {} }, noWait)
     assert.equal(calls, 1); assert.equal(refreshes, 0)
   }

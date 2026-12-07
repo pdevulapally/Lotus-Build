@@ -82,7 +82,7 @@ function hookHarness(t: TestContext, client: BackendClient) {
     useEffect(callback: () => void | (() => void)) { if (!mounted) effect = callback },
   }
   const module = { exports: {} as { useBackendSession: typeof import('../hooks/use-backend-session').useBackendSession } }
-  const isolatedRequire = (id: string) => id === 'react' ? react : id === '@/lib/backend/browser' ? { currentBackend: () => client }
+  const isolatedRequire = (id: string) => id === 'react' ? react : id === '@/lib/backend/browser' ? { currentBackend: () => client, computerBackend: () => client }
     : require(id.startsWith('@/') ? `../${id.slice(2)}` : id)
   new Function('require', 'module', 'exports', compiled)(isolatedRequire, module, module.exports)
   const user = { uid: 'alice', getIdToken: async () => 'test-token' } as User

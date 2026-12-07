@@ -177,6 +177,7 @@ export function backendOrigin(value: string): string {
 
 const keySchema = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/)
 const streamId = z.string().regex(/^\d{1,20}-\d{1,20}$/)
+const socketEvent = z.object({ id: streamId.optional(), type: z.string().min(1), data: z.record(z.string(), z.unknown()) })
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional() }), requestId: z.string().optional() })
 
 /** Uncertain mutations are never retried; only a rejected expired token is refreshed once. */
@@ -191,7 +192,7 @@ export class BackendClient {
     this.fetcher = (...args) => fetcher(...args)
   }
 
-  private async response(path: string, options: { method?: string; body?: unknown; raw?: { body: Blob; contentType: string }; key?: string; signal?: AbortSignal; after?: string; public?: true } = {}, forceRefresh = false, rateLimited = false): Promise<Response> {
+  private async response(path: string, options: { method?: string; body?: unknown; raw?: { body: Blob; contentType: string }; key?: string; signal?: AbortSignal; public?: true } = {}, forceRefresh = false, rateLimited = false): Promise<Response> {
     const token = options.public ? undefined : await this.token(forceRefresh)
     options.signal?.throwIfAborted()
     if (!options.public && !token) throw new BackendError(401, 'auth/missing-token', 'Sign in to continue.')
@@ -200,7 +201,6 @@ export class BackendClient {
     if (options.body !== undefined) headers['Content-Type'] = 'application/json'
     if (options.raw !== undefined) headers['Content-Type'] = options.raw.contentType
     if (options.key !== undefined) headers['Idempotency-Key'] = keySchema.parse(options.key)
-    if (options.after !== undefined) headers['Last-Event-ID'] = streamId.parse(options.after)
     const response = await this.fetcher(`${this.origin}${path}`, {
       method: options.method ?? 'GET', headers, cache: 'no-store', credentials: 'omit', redirect: 'error',
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -233,14 +233,40 @@ export class BackendClient {
     return response
   }
 
+  requireLiveSession(sessionId: string): this {
+    if (!this.liveCommands.has(sessionId)) throw new BackendError(503, 'session/reconnecting', 'The session is reconnecting. Try again when it is connected.')
+    return this
+  }
+
+  private readonly liveCommands = new Map<string, (type: string, key: string, body: unknown) => Promise<Response>>()
+
   private async json<T>(schema: z.ZodType<T>, path: string, options?: Parameters<BackendClient['response']>[1]): Promise<T> {
-    const response = await this.response(path, options)
+    const match = /^\/sessions\/([A-Za-z0-9_-]+)\/(messages|cancel|continuation|plan\/approve|plan)$/.exec(path)
+    const send = match && options?.key && this.liveCommands.get(match[1])
+    let response: Response
+    if (send && match && options?.key) {
+      const commands: Record<string, string> = { messages: 'message', cancel: 'stop', continuation: 'continue', 'plan/approve': 'approve', plan: 'plan' }
+      response = await send(commands[match[2]], options.key, options.body)
+      if (!response.ok) {
+        const problem = errorSchema.parse(await response.json())
+        throw new BackendError(response.status, problem.error.code, problem.error.message, problem.requestId, problem.error.details)
+      }
+    } else {
+      response = await this.response(path, options)
+    }
     let body: unknown
     try { body = await response.json() }
     catch { throw new BackendError(502, 'response/invalid-json', 'The server returned invalid JSON.') }
     const result = schema.safeParse(body)
     if (!result.success) throw new BackendError(502, 'response/invalid', 'The server returned an unexpected response.')
     return result.data
+  }
+
+  socketUrl(path: string) {
+    const url = new URL(path, this.origin)
+    if (url.origin !== this.origin) throw new Error('Invalid socket origin.')
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    return url.href
   }
 
   me(signal?: AbortSignal) { return this.json(accountSchema, '/me', { signal }) }
@@ -438,58 +464,75 @@ export class BackendClient {
 
   /** One connection. Caller owns reconnect UI/backoff; control frames never advance the resume cursor. */
   async events(sessionId: string, options: { signal: AbortSignal; after?: string; onOpen?: () => void; onEvent: (event: SessionEvent) => void | Promise<void> }) {
-    const response = await this.response(`/sessions/${id.parse(sessionId)}/events`, { signal: options.signal, after: options.after })
-    if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') || !response.body) {
-      throw new BackendError(502, 'stream/invalid', 'The server did not return an event stream.')
+    const token = await this.token()
+    options.signal.throwIfAborted()
+    const after = streamId.optional().parse(options.after)
+    const socket = new WebSocket(this.socketUrl(`/sessions/${id.parse(sessionId)}/live`))
+    const pending = new Map<string, { resolve: (response: Response) => void; reject: (error: Error) => void }>()
+    const command = (type: string, key: string, body: unknown) => new Promise<Response>((resolve, reject) => {
+      if (pending.has(key)) return reject(new Error('This request is already in progress.'))
+      socket.send(JSON.stringify({ type, key, body }))
+      pending.set(key, { resolve, reject })
+    })
+    const abort = () => socket.close()
+    options.signal.addEventListener('abort', abort, { once: true })
+    let queue = Promise.resolve()
+    let queuedBytes = 0
+    let ended = false
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.onopen = () => socket.send(JSON.stringify({ type: 'open', token, after }))
+        socket.onerror = () => reject(new Error('Session connection interrupted.'))
+        socket.onmessage = ({ data }) => {
+          try {
+            if (typeof data !== 'string' || data.length > 1048576) throw new Error('Invalid session frame.')
+            const frame = JSON.parse(data)
+            if (frame.type === 'ready') {
+              this.liveCommands.set(sessionId, command)
+              options.onOpen?.()
+              return
+            }
+            if (frame.type === 'rejected') {
+              const problem = errorSchema.parse(frame.body)
+              throw new BackendError(frame.status, problem.error.code, problem.error.message)
+            }
+            if (frame.type === 'reply') {
+              const request = pending.get(frame.key)
+              if (!request) throw new Error('Unexpected session acknowledgement.')
+              pending.delete(frame.key)
+              request.resolve(Response.json(frame.body, { status: frame.status }))
+              return
+            }
+            const event = socketEvent.parse(frame)
+            queuedBytes += data.length
+            if (queuedBytes > 1048576) throw new Error('Session updates exceeded the buffer limit.')
+            queue = queue.then(async () => {
+              if (!ended && !options.signal.aborted) await options.onEvent(event)
+              queuedBytes -= data.length
+            })
+            void queue.catch(reject)
+          } catch (error) { reject(error) }
+        }
+        socket.onclose = (event) => {
+          if (this.liveCommands.get(sessionId) === command) this.liveCommands.delete(sessionId)
+          for (const request of pending.values()) request.reject(new Error('Connection closed before the request was acknowledged.'))
+          pending.clear()
+          void queue.then(async () => {
+            if (!options.signal.aborted && event.code === 4401) {
+              await options.onEvent({ type: 'stream.closing', data: { reason: event.reason } })
+            }
+          }).then(resolve, reject)
+        }
+      })
+    } finally {
+      ended = true
+      options.signal.removeEventListener('abort', abort)
+      if (this.liveCommands.get(sessionId) === command) this.liveCommands.delete(sessionId)
+      for (const request of pending.values()) request.reject(new Error('Connection closed before the request was acknowledged.'))
+      socket.close()
     }
-    options.onOpen?.()
-    await readEvents(response.body, options.onEvent)
   }
 }
 
 // Keep in sync with the server's prompt contract; server validation remains authoritative.
 const promptSchema = z.string().trim().min(1).max(8000).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/)
-
-/** Bounded incremental SSE parser; chunk boundaries, CRLF and UTF-8 boundaries are unrelated to frames. */
-export async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (event: SessionEvent) => void | Promise<void>) {
-  const reader = body.getReader(); const decoder = new TextDecoder('utf-8', { fatal: true })
-  let pending = ''; let data: string[] = []; let type = 'message'; let eventId: string | undefined
-  let frameLength = 0
-  const line = async (value: string) => {
-    frameLength += value.length
-    if (frameLength > 1_048_576) throw new BackendError(502, 'stream/too-large', 'Event exceeds the client size limit.')
-    if (value === '') {
-      if (data.length) {
-        let parsed: unknown
-        try { parsed = JSON.parse(data.join('\n')) }
-        catch { throw new BackendError(502, 'stream/invalid-json', 'The event stream contains invalid JSON.') }
-        const payload = z.record(z.string(), z.unknown()).safeParse(parsed)
-        if (!payload.success) throw new BackendError(502, 'stream/invalid-data', 'The event stream contains an invalid payload.')
-        await onEvent({ ...(eventId === undefined ? {} : { id: eventId }), type, data: payload.data })
-      }
-      data = []; type = 'message'; eventId = undefined; frameLength = 0; return
-    }
-    if (value.startsWith(':')) return
-    const split = value.indexOf(':'); const field = split === -1 ? value : value.slice(0, split)
-    const content = split === -1 ? '' : value.slice(split + 1).replace(/^ /, '')
-    if (field === 'data') data.push(content)
-    else if (field === 'event') type = content
-    else if (field === 'id') eventId = streamId.parse(content)
-  }
-  try {
-    for (;;) {
-      const { value, done } = await reader.read()
-      pending += done ? decoder.decode() : decoder.decode(value, { stream: true })
-      let index: number
-      while ((index = pending.indexOf('\n')) !== -1) {
-        const next = pending.slice(0, index).replace(/\r$/, ''); pending = pending.slice(index + 1)
-        await line(next)
-      }
-      if (pending.length + frameLength > 1_048_576) throw new BackendError(502, 'stream/too-large', 'Event exceeds the client size limit.')
-      if (done) {
-        if (pending.length || data.length) throw new BackendError(502, 'stream/truncated', 'The event stream ended within a frame. Resume from the last accepted event.')
-        break
-      }
-    }
-  } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
-}

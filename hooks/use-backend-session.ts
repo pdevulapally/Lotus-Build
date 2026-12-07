@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
-import { currentBackend } from '@/lib/backend/browser'
+import { computerBackend, currentBackend } from '@/lib/backend/browser'
 import { sessionSchema, type BackendMessage, type BackendProject, type BackendSession, type SessionEvent } from '@/lib/backend/client'
 import type { ComputerTimelineEvent } from '@/components/computer/session-types'
 import { followSessionEvents } from '@/lib/backend/session-events'
@@ -388,7 +388,7 @@ export function useBackendSession(id: string, user: User | null, authLoading: bo
       }, 150)
     }
     void (async () => {
-      await followSessionEvents(currentBackend(), id, {
+      await followSessionEvents(computerBackend(), id, {
           onReconcile: async () => {
             try { await reload() }
             catch (reason) {

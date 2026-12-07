@@ -15,7 +15,7 @@ import { useParams, useSearchParams } from "next/navigation"
 
 
 
-import { currentBackend } from "@/lib/backend/browser"
+import { computerBackend, currentBackend } from "@/lib/backend/browser"
 
 
 
@@ -376,7 +376,7 @@ export default function ComputerPage() {
     try {
       const request = raw.pendingInput
       if (originalInput === undefined && request?.kind === 'approval' && !['approve', 'reject'].includes(prompt)) throw new Error('Use Approve or Reject to answer this request.')
-      await sendMessage(currentBackend(), pendingCommandStorage(), user.uid, raw.id, prompt, nextMode, attachments,
+      await sendMessage(computerBackend(raw.id), pendingCommandStorage(), user.uid, raw.id, prompt, nextMode, attachments,
         originalInput === undefined ? (request === undefined ? undefined : { id: request.id, answer: prompt }) : originalInput ?? undefined)
       void backend.refresh().catch((reason) => setRunError(`Message accepted, but history refresh failed: ${reason instanceof Error ? reason.message : 'Request failed.'}`))
     } catch (reason) {
@@ -390,7 +390,7 @@ export default function ComputerPage() {
   const handleStop = async () => {
     if (!raw || !user || busyRef.current) return
     busyRef.current = true; setRunError(null); setPendingCancellation(true)
-    try { const accepted = await cancelSession(currentBackend(), pendingCommandStorage(), user.uid, raw.id, raw.execution); backend.applyState(accepted); setPendingCancellation(false);
+    try { const accepted = await cancelSession(computerBackend(raw.id), pendingCommandStorage(), user.uid, raw.id, raw.execution); backend.applyState(accepted); setPendingCancellation(false);
       void backend.refresh().catch((reason) => setRunError(`Cancellation accepted, but refresh failed: ${reason instanceof Error ? reason.message : 'Request failed.'}`)) }
     catch (reason) {
       // A newer run started before the Stop landed: nothing was stopped, and that is not an error to show — just catch up with the server.
@@ -413,7 +413,7 @@ export default function ComputerPage() {
     }
     busyRef.current = true; setIsStartingRun(true); setRunError(null); setContinuationError(null)
     try {
-      const accepted = await continueSession(currentBackend(), pendingCommandStorage(), user.uid, raw.id, command)
+      const accepted = await continueSession(computerBackend(raw.id), pendingCommandStorage(), user.uid, raw.id, command)
       backend.applyState(accepted)
       void backend.refresh().catch(() => setRunError('Continuation confirmed, but the latest progress could not be loaded. Refresh this page.'))
     } catch (reason) {
@@ -437,8 +437,8 @@ export default function ComputerPage() {
   const planActions: PlanCardActions = {
     approvalRequired: planState.approvalRequired ?? false,
     canApprove: planState.canApprove, canEdit: planState.canEdit, busy: planBusy,
-    onApprove: (revision) => { void runPlanCommand('approve the plan', async () => { if (raw && user) backend.applyState(await approvePlan(currentBackend(), pendingCommandStorage(), user.uid, raw.id, revision)) }) },
-    onEdit: (revision, update) => { void runPlanCommand('update the plan', async () => { if (raw && user) await editPlan(currentBackend(), pendingCommandStorage(), user.uid, raw.id, revision, update) }) },
+    onApprove: (revision) => { void runPlanCommand('approve the plan', async () => { if (raw && user) backend.applyState(await approvePlan(computerBackend(raw.id), pendingCommandStorage(), user.uid, raw.id, revision)) }) },
+    onEdit: (revision, update) => { void runPlanCommand('update the plan', async () => { if (raw && user) await editPlan(computerBackend(raw.id), pendingCommandStorage(), user.uid, raw.id, revision, update) }) },
   }
   const handleHistoryRestored = () => { void backend.refresh().catch((reason) => setRunError(String(reason))) }
   const handleClarificationAnswer = async (answer: string) => { await handleRun(answer) }
