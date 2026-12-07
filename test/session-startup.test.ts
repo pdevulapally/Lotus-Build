@@ -144,6 +144,24 @@ test('completion before history finishes keeps the live response until saved his
   assert.equal(h.render().session?.status, 'IDLE')
 })
 
+test('a changed session read does not repeatedly reload history while the stream is quiet', async (t) => {
+  let reads = 0
+  const client = {
+    session: async () => ({ ...session, messageCount: ++reads === 1 ? 1 : 2 }),
+    project: async () => project, messages: async () => ({ messages: [] }),
+    queuedMessages: async () => ({ queuedMessages: [] }), files: async () => ({ files: [], truncated: false }),
+    events: async (_id: string, options: { signal: AbortSignal }) => {
+      await new Promise<void>(resolve => options.signal.addEventListener('abort', () => resolve(), { once: true }))
+    },
+  } as unknown as BackendClient
+  const h = hookHarness(t, client)
+  await settle()
+  await h.render().refresh()
+  await new Promise(resolve => setTimeout(resolve, 350))
+  assert.equal(reads, 2)
+  assert.equal(h.render().session?.messageCount, 2)
+})
+
 test('Stopping comes from the server and Stopped only from the server; stale events from an earlier run cannot touch the live view', async (t) => {
   let stream!: { signal: AbortSignal; onEvent: (event: SessionEvent) => Promise<void> }
   let current: BackendSession = { ...session, execution: 2 }

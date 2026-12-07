@@ -34,7 +34,7 @@ const statuses: Record<VisibleStatus, { title: string; description?: string; kin
   EXHAUSTED: { title: usageTitle, kind: 'quota', allowance: true },
   SHARED_LIMIT: { title: usageTitle, kind: 'quota', allowance: true },
   QUEUED: { title: 'Continuing shortly', kind: 'waiting', allowance: false },
-  CAPACITY_WAIT: { title: 'The selected model is busy', kind: 'waiting', allowance: false },
+  CAPACITY_WAIT: { title: 'Waiting for capacity to continue', kind: 'waiting', allowance: false },
   UNAVAILABLE: { title: 'This request couldn’t finish', description: 'You can review the conversation and send a new message when you’re ready.', kind: 'error', allowance: false },
 }
 const providerNames = { anthropic: 'Anthropic', nvidia: 'NVIDIA' } as const
@@ -71,7 +71,10 @@ export function selectTaskNotice({ session, requestError, streamError, fileError
     const meter = matchingMeters.length === 1 ? matchingMeters[0] : undefined
     const reset = meter ? usageResetAt(meter) : null
     const currentMeter = meter && (!reset || reset.getTime() > Date.now()) ? meter : undefined
-    const title = refreshed ? 'Your task is paused' : allowance ? usageTitle : config.title
+    let title = refreshed ? 'Your task is paused' : allowance ? usageTitle : config.title
+    if (state.status === 'CAPACITY_WAIT' && state.reason === 'Shared execution capacity is temporarily unavailable. The task remains queued.') {
+      title = 'Waiting for an available workspace'
+    }
     const details: string[] = []
     // Reasons are diagnostics for the server and may contain codes or provider details.
     if (refreshed) {

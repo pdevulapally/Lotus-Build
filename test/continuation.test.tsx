@@ -41,7 +41,7 @@ test('continuation failure replaces the usage notice, keeps manual actions, and 
   const error = new BackendError(409, 'fallback/checkpoint-stale', 'raw checkpoint diagnostic')
   const html = render(paused, { continuationError: error, continuationPending: true })
   assert.match(html, /role="alert"/)
-  assert.match(html, /Your task couldnâ€™t continue/)
+  assert.match(html, /Your task couldn\u2019t continue/)
   assert.match(html, /Refresh this page before trying again/)
   assert.match(html, /Continue task/)
   assert.match(html, /Cancel task/)
@@ -105,7 +105,7 @@ test('premium continuation retains its exact request after failure and clears pe
   assert.equal(requests[1].url, 'https://api.example.test/sessions/s/continuation')
   const success = render(accepted)
   assert.match(success, /Continuing shortly/)
-  assert.doesNotMatch(success, /Your task couldnâ€™t continue|Your usage limit is reached/)
+  assert.doesNotMatch(success, /Your task couldn\u2019t continue|Your usage limit is reached/)
 })
 
 test('continuation UI names the offered model and requires explicit consent while preserving original retry', () => {
@@ -130,7 +130,10 @@ test('continuation UI names the offered model and requires explicit consent whil
 
 test('temporary capacity and expired context have distinct actionable states', () => {
   const queued = render({ ...session, status: 'QUEUED', fallback: { ...session.fallback!, status: 'CAPACITY_WAIT', reason: 'Waiting for capacity.' } })
-  assert.match(queued, /selected model is busy/); assert.match(queued, /retry automatically/); assert.doesNotMatch(queued, /Switch model/)
+  assert.match(queued, /Waiting for capacity to continue/); assert.match(queued, /retry automatically/); assert.doesNotMatch(queued, /Switch model/)
+  const workspace = render({ ...session, status: 'QUEUED', fallback: { ...session.fallback!, status: 'CAPACITY_WAIT', reason: 'Shared execution capacity is temporarily unavailable. The task remains queued.' } })
+  assert.match(workspace, /Waiting for an available workspace/)
+  assert.doesNotMatch(workspace, /model is busy/)
   const expired = render({ ...session, fallback: { ...session.fallback!, status: 'UNAVAILABLE', resumable: false, reason: 'Saved screenshot context expired. Fresh context is required.' } })
   assert.match(expired, /send a new message/); assert.doesNotMatch(expired, /Switch model|Retry with/)
   const expiry = new Date(Date.now() + 1000).toISOString()
