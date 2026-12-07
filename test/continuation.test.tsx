@@ -41,7 +41,7 @@ test('continuation failure replaces the usage notice, keeps manual actions, and 
   const error = new BackendError(409, 'fallback/checkpoint-stale', 'raw checkpoint diagnostic')
   const html = render(paused, { continuationError: error, continuationPending: true })
   assert.match(html, /role="alert"/)
-  assert.match(html, /Your task couldn’t continue/)
+  assert.match(html, /Your task couldnâ€™t continue/)
   assert.match(html, /Refresh this page before trying again/)
   assert.match(html, /Continue task/)
   assert.match(html, /Cancel task/)
@@ -105,7 +105,7 @@ test('premium continuation retains its exact request after failure and clears pe
   assert.equal(requests[1].url, 'https://api.example.test/sessions/s/continuation')
   const success = render(accepted)
   assert.match(success, /Continuing shortly/)
-  assert.doesNotMatch(success, /Your task couldn’t continue|Your usage limit is reached/)
+  assert.doesNotMatch(success, /Your task couldnâ€™t continue|Your usage limit is reached/)
 })
 
 test('continuation UI names the offered model and requires explicit consent while preserving original retry', () => {
@@ -140,7 +140,8 @@ test('temporary capacity and expired context have distinct actionable states', (
   assert.equal(sessionSchema.safeParse({ ...session, fallback: { ...session.fallback, imageExpiresAt: 'invalid' } }).success, false)
 })
 
-test('failed continuations show a plain-language notice without raw diagnostics', () => {
+test('failed continuations show a plain-language notice without raw diagnostics', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-30T12:00:00Z') })
   const reason = 'The transcript is saved, but a durable workspace checkpoint is unavailable for this task. No model was switched.'
   const error = 'The Free plan allows 300000 tokens of Input tokens, and 300000 tokens of that is already used or held.'
   const limited = render({ ...session, status: 'FAILED', error, fallback: { status: 'UNAVAILABLE', reason, resumable: false, consent: false, limitLabel: 'Input tokens', resetAt: '2026-12-01T00:00:00Z' } })
