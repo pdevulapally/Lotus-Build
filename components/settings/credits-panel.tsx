@@ -10,11 +10,11 @@ import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import type { CreditsController } from '@/hooks/use-credits'
-import { pythonWalletEnabled, creditPrice, creditPurchaseMessage, customAmountMinor, customCreditOffer, type CreditOffer, type CreditTask } from '@/lib/billing/credits'
+import { creditPrice, creditPurchaseMessage, customAmountMinor, customCreditOffer, type CreditOffer, type CreditTask } from '@/lib/billing/credits'
 import { formatStripeAmount } from '@/lib/billing/currency'
 
 const packStyle = 'h-full min-w-0 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/50 focus-within:ring-2 focus-within:ring-ring data-[selected=selected]:border-foreground data-[selected=selected]:bg-muted/50 data-[disabled=disabled]:opacity-50'
-const pacingCopy: Record<NonNullable<CreditOffer['pacingPolicy']>, string> = {
+const pacingCopy: Record<CreditOffer['pacingPolicy'], string> = {
   respect: 'The daily usage limit still applies.',
   bypass_paid: 'Paid credits can cover usage beyond the daily allowance. Other limits still apply.',
 }
@@ -35,8 +35,8 @@ export function CreditsPanel({ credits, task, onClose }: { credits: CreditsContr
     <HStack align="center" justify="between" gap={3} wrap="wrap">
       {data?.wallet && !loading ? <VStack gap={1}>
         <Text type="supporting" color="secondary">Available credits</Text>
-        <Text type="label" className="text-2xl font-semibold tracking-tight tabular-nums">{data.wallet.availableCredits.toLocaleString('en-GB', { maximumFractionDigits: 6 })}</Text>
-        {data.wallet.reservedCredits > 0 && <Text type="supporting" color="secondary">{data.wallet.reservedCredits.toLocaleString('en-GB', { maximumFractionDigits: 6 })} in progress</Text>}
+        <Text type="label" className="text-2xl font-semibold tracking-tight tabular-nums">{data.wallet.availableCredits.toLocaleString('en-GB')}</Text>
+        {data.wallet.reservedCredits > 0 && <Text type="supporting" color="secondary">{data.wallet.reservedCredits.toLocaleString('en-GB')} in progress</Text>}
       </VStack> : <Text type="supporting" color="secondary">Your credit balance</Text>}
       <Button label="Refresh credits" variant="ghost" size="sm" isDisabled={loading || busy} onClick={() => void refresh()} />
     </HStack>
@@ -52,8 +52,7 @@ export function CreditsPanel({ credits, task, onClose }: { credits: CreditsContr
       <Button label="Try again" isDisabled={loading || busy} onClick={() => void refresh()} />
     </HStack>}
     {checkoutBlockedReason && !error && !purchaseError && <Text type="supporting" color="secondary" role="status">Check your previous checkout before buying more credits.</Text>}
-    {pythonWalletEnabled && purchase?.checkoutUrl && <Button label="Resume checkout" onClick={() => window.location.assign(purchase.checkoutUrl!)} />}
-    {canRecoverCheckout && (!pythonWalletEnabled || !purchase) && <Button label="Resume previous checkout" isDisabled={loading || busy} onClick={() => void recoverCheckout()} />}
+    {canRecoverCheckout && <Button label="Resume previous checkout" isDisabled={loading || busy} onClick={() => void recoverCheckout()} />}
     {purchase && <VStack gap={3} role="status" className="rounded-xl border border-border p-4">
       <HStack gap={3} align="center"><PaymentIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <Text type="label">{creditPurchaseMessage(purchase)}</Text></HStack>
@@ -75,7 +74,7 @@ export function CreditsPanel({ credits, task, onClose }: { credits: CreditsContr
             {data.offers.map(item => <RadioListItem key={`${item.id}:${item.version}`} value={`${item.id}:${item.version}`}
               className={packStyle}
               label={<VStack as="span" gap={2}>
-                <Text as="span" type="label" className="font-semibold tabular-nums">{item.credits.toLocaleString('en-GB', { maximumFractionDigits: 6 })} credits</Text>
+                <Text as="span" type="label" className="font-semibold tabular-nums">{item.credits.toLocaleString('en-GB')} credits</Text>
                 <Text as="span" type="supporting" color="secondary">{creditPrice(item)} <span className="text-muted-foreground">one-time</span></Text>
               </VStack>} />)}
             {custom && <RadioListItem value="custom-amount" className={packStyle}
@@ -90,16 +89,16 @@ export function CreditsPanel({ credits, task, onClose }: { credits: CreditsContr
           status={customAmount && !customQuote ? {type:'error',message:'Choose an amount within the range and increment shown.'} : undefined} />}
         <VStack gap={4} className="border-t border-border pt-5">
           <HStack align="center" justify="between" gap={3} wrap="wrap" role="status">
-            <Text type="supporting" color="secondary">{offer ? `${offer.credits.toLocaleString('en-GB', { maximumFractionDigits: 6 })} credits` : 'Select a credit pack to continue.'}</Text>
+            <Text type="supporting" color="secondary">{offer ? `${offer.credits.toLocaleString('en-GB')} credits` : 'Select a credit pack to continue.'}</Text>
             {offer && <Text type="label" className="font-semibold tabular-nums">{creditPrice(offer)}</Text>}
           </HStack>
-          {!pythonWalletEnabled && task && !continuation && <Text type="supporting" color="secondary">Your paused task will continue after payment is confirmed.</Text>}
-          <Button label={busy ? 'Opening checkout…' : task && !pythonWalletEnabled ? 'Buy credits and continue' : 'Continue to checkout'} variant="primary" width="100%" isDisabled={!offer || busy || Boolean(checkoutBlockedReason)} onClick={() => { if (offer) void checkout(offer) }} />
+          {task && !continuation && <Text type="supporting" color="secondary">Your paused task will continue after payment is confirmed.</Text>}
+          <Button label={busy ? 'Opening checkout…' : task ? 'Buy credits and continue' : 'Continue to checkout'} variant="primary" width="100%" isDisabled={!offer || busy || Boolean(checkoutBlockedReason)} onClick={() => { if (offer) void checkout(offer) }} />
           <HStack gap={2} align="center" justify="center"><LockKeyhole className="size-3.5 text-muted-foreground" aria-hidden="true" /><Text type="supporting" color="secondary">Secure checkout with Stripe</Text></HStack>
           <VStack gap={2} id={`${groupName}-terms`}>
             <Text type="supporting" color="secondary">Credits never expire. One-time purchase, not an automatic top-up. Your subscription stays the same.</Text>
             <Text type="supporting" color="secondary">Credits are added only after payment is verified. Credits cover AI usage, not storage or other plan features.</Text>
-            {!pythonWalletEnabled && [...pacingPolicies].filter(policy => policy !== undefined).map(policy => <Text key={policy} type="supporting" color="secondary">{pacingCopy[policy]}</Text>)}
+            {[...pacingPolicies].map(policy => <Text key={policy} type="supporting" color="secondary">{pacingCopy[policy]}</Text>)}
           </VStack>
         </VStack>
       </>}

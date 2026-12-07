@@ -2,21 +2,10 @@
 
 ## Purpose and current architecture
 
-### Backend release handoff
-
-The orchestrator assigns a feature to the project role `lotusbuild_frontend`
-only after backend QA confirms the feature and regression suites passed, the
-change merged into the backend's default branch on GitHub, and the production
-deployment is serving that feature. The handoff identifies the merged commit,
-passing checks, deployed revision, feature-specific production verification,
-and the released API contract. An API health check alone cannot establish that
-the route is available and enabled. Keep pending features with the backend
-team. Frontend implementation and frontend tests begin after handoff.
-
-LotusBuild is a production-quality AI software workspace. This checkout is the Next.js frontend only. Business APIs, generation, sandbox execution, storage, billing, and provider integrations belong to the backend. Consult the released Python backend contract for migrated features and the existing contract for legacy features.
+LotusBuild is a production-quality AI software workspace. This checkout is the Next.js frontend only. The separate lotusbuild-server repository owns all business APIs, generation, sandbox execution, storage, billing, and provider integrations.
 
 - Use Firebase browser Auth only for sign-in and bearer tokens. Do not add Admin SDKs, direct business-data writes, AI providers, billing SDKs, server routes, E2B templates, or a second backend here.
-- All application API requests go through `lib/backend/client.ts` to the explicitly configured `NEXT_PUBLIC_BACKEND_URL` origin. Use the exact path in the released contract for each feature.
+- All application API requests go through `lib/backend/client.ts` to the explicitly configured `NEXT_PUBLIC_BACKEND_URL` origin. Its route paths have no `/api` prefix.
 - Inspect the current server contracts before changing clients. Keep runtime response validation, explicit errors, ownership enforcement on the server, and stable mutation identities across uncertain retries.
 - The server catalog determines models. The server determines plans, usage and limits. Never invent balances, models, entitlements, statuses, or successful actions.
 - Project IDs and session IDs identify different resources. Keep agent completion, saving, preview, and session state distinct.

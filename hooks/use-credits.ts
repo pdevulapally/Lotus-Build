@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { auth } from '@/lib/firebase'
 import { currentBackend } from '@/lib/backend/browser'
 import type { BillingCredits, CreditOffer, CreditPurchase, CreditTask } from '@/lib/billing/credits'
-import { pythonWalletEnabled, creditChoiceAvailable, type CreditChoice } from '@/lib/billing/credits'
+import { creditChoiceAvailable, type CreditChoice } from '@/lib/billing/credits'
 import { readCreditsSnapshot } from '@/lib/billing/credits-read'
 import { clearCreditOperation, openCreditCheckout, readCreditOperation } from '@/lib/billing/credits-checkout'
 
@@ -19,7 +19,6 @@ export function useCredits(uid: string | undefined, purchaseId?: string | null, 
   const generation = useRef(0)
   const busy = useRef(false)
   const paymentChecks = useRef({ purchaseId: '', count: 0 })
-  const openingOrder = useRef<string | null>(null)
   const currentUid = useRef(uid)
   currentUid.current = uid
   const isCurrent = useCallback(() => mounted.current && currentUid.current === uid && auth.currentUser?.uid === uid, [uid])
@@ -37,10 +36,6 @@ export function useCredits(uid: string | undefined, purchaseId?: string | null, 
         readOperation: () => readCreditOperation(window.sessionStorage, uid), purchaseId,
       })
       if (request.signal.aborted || !isCurrent()) return
-      if (openingOrder.current && snapshot.purchase?.purchaseId === openingOrder.current && snapshot.purchase.checkoutUrl) {
-        openingOrder.current = null
-        window.location.assign(snapshot.purchase.checkoutUrl)
-      }
       const { operation: _operation, ...result } = snapshot
       if (result.purchase && result.purchase.status !== 'pending') {
         try {
@@ -57,7 +52,6 @@ export function useCredits(uid: string | undefined, purchaseId?: string | null, 
   useEffect(() => {
     mounted.current = true
     generation.current += 1
-    openingOrder.current = null
     busy.current = false
     void refresh()
     const onFocus = () => { if (document.visibilityState === 'visible') void refresh() }
@@ -81,12 +75,9 @@ export function useCredits(uid: string | undefined, purchaseId?: string | null, 
     busy.current = true
     setState(old => ({ ...old, busy: true, error: null }))
     try {
-      const order = await openCreditCheckout({ uid, offer, requireExisting, ...(pythonWalletEnabled || continuation === undefined ? {} : { continuation }), storage: window.sessionStorage, currentUid: () => auth.currentUser?.uid, isCurrent: stillCurrent,
+      await openCreditCheckout({ uid, offer, requireExisting, ...(continuation === undefined ? {} : { continuation }), storage: window.sessionStorage, currentUid: () => auth.currentUser?.uid, isCurrent: stillCurrent,
         create: (input, key) => currentBackend().creditCheckout(input, key), navigate: url => window.location.assign(url) })
-      if (stillCurrent()) {
-        if (pythonWalletEnabled && !order.url && !requireExisting) openingOrder.current = order.purchaseId
-        await refresh()
-      }
+      if (stillCurrent()) await refresh()
     } catch (error) {
       if (stillCurrent()) {
         await refresh()
