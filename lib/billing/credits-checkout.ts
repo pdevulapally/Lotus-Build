@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { pythonWalletEnabled, purchaseIdSchema, creditCheckoutSchema, creditTaskSchema, type CreditCheckout, type CreditChoice, type CreditTask } from './credits'
+import { creditCheckoutSchema, creditTaskSchema, type CreditCheckout, type CreditChoice, type CreditTask } from './credits'
 
-const operationSchema = z.object({ key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), offerId: z.string(), offerVersion: z.string(), customAmountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), purchaseId: purchaseIdSchema.optional(), continuation: creditTaskSchema.optional() })
+const operationSchema = z.object({ key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), offerId: z.string(), offerVersion: z.string(), customAmountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), purchaseId: z.string().regex(/^[a-f0-9]{64}$/).optional(), continuation: creditTaskSchema.optional() })
 export type CreditOperation = z.infer<typeof operationSchema>
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
-const storageKey = (uid: string) => `lotus.credit-checkout.${pythonWalletEnabled ? 'wallet' : 'v1'}:${encodeURIComponent(uid)}`
+const storageKey = (uid: string) => `lotus.credit-checkout.v1:${encodeURIComponent(uid)}`
 export function readCreditOperation(storage: Storage, uid: string): CreditOperation | null {
   const raw = storage.getItem(storageKey(uid))
   if (raw === null) return null
@@ -51,7 +51,7 @@ export async function openCreditCheckout(options: {
   ensureIdentity()
   options.storage.setItem(storageKey(options.uid), JSON.stringify({ ...operation, purchaseId: result.purchaseId }))
   if (result.url === null) return result
-  if (result.expiresAt !== null && result.expiresAt <= Math.floor(Date.now() / 1000)) throw new Error('This checkout has expired. Refresh its payment status before trying again.')
+  if (result.expiresAt <= Math.floor(Date.now() / 1000)) throw new Error('This checkout has expired. Refresh its payment status before trying again.')
   ensureIdentity()
   options.navigate(result.url)
   return result
